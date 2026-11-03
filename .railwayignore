@@ -3,3 +3,4 @@
 !railway.toml
 !entrypoint.sh
 !bootstrap_webservices.php
+!xp/**
