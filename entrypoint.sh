@@ -13,6 +13,13 @@ if [ -d "/opt/moodle-source" ]; then
     cp -rn /opt/moodle-source/* /bitnami/moodle/ 2>/dev/null || true
 fi
 
+# Ensure block_xp (Level Up!) is present in persistent volume
+if [ -d "/opt/moodle-block-xp" ]; then
+    echo "==> [Ponytail] Hydrating Level Up! (block_xp) plugin into volume..."
+    mkdir -p /bitnami/moodle/blocks/xp
+    cp -a /opt/moodle-block-xp/* /bitnami/moodle/blocks/xp/ 2>/dev/null || true
+fi
+
 # Ensure /opt/bitnami/moodle points to /bitnami/moodle
 if [ ! -L "/opt/bitnami/moodle" ]; then
     rm -rf /opt/bitnami/moodle
@@ -116,6 +123,10 @@ if [ "$INSTALL_STATUS" = "NEEDS_INSTALL" ]; then
             --shortname="Lexi" || true
     fi
 fi
+
+# Run non-interactive Moodle CLI upgrade to register new plugins (like block_xp)
+echo "==> [Ponytail] Running non-interactive Moodle CLI upgrade for plugins..."
+/opt/bitnami/php/bin/php /bitnami/moodle/admin/cli/upgrade.php --non-interactive || true
 
 # Run Web Services & token bootstrap
 echo "==> [Ponytail] Bootstrapping Web Services & token..."
