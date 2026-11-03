@@ -8,7 +8,8 @@ RUN cp -a /opt/bitnami/moodle /opt/moodle-source
 # Ensure user 1001 exists in /etc/passwd so runuser/su can switch users
 RUN id -u 1001 >/dev/null 2>&1 || useradd -u 1001 -g 0 -m -s /bin/bash moodleuser
 
+COPY bootstrap_webservices.php /bootstrap_webservices.php
 COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN chmod +x /entrypoint.sh /bootstrap_webservices.php
 
 ENTRYPOINT ["/entrypoint.sh"]

@@ -19,17 +19,16 @@ if [ ! -L "/opt/bitnami/moodle" ]; then
     ln -sf /bitnami/moodle /opt/bitnami/moodle
 fi
 
-# Generate config.php if missing
-if [ ! -f "/bitnami/moodle/config.php" ]; then
-    echo "==> [Ponytail] Generating clean production config.php..."
-    DB_HOST="${MOODLE_DATABASE_HOST:-mysql.railway.internal}"
-    DB_USER="${MOODLE_DATABASE_USER:-root}"
-    DB_PASS="${MOODLE_DATABASE_PASSWORD:-YLUKVkxVWkPDoikUTTKYNIjlEURScvrR}"
-    DB_NAME="${MOODLE_DATABASE_NAME:-railway}"
-    DB_PORT="${MOODLE_DATABASE_PORT_NUMBER:-3306}"
-    SITE_URL="${MOODLE_SITE_URL:-https://moodle-production-412a.up.railway.app}"
+# Write active config.php
+echo "==> [Ponytail] Generating production config.php..."
+DB_HOST="${MOODLE_DATABASE_HOST:-mysql.railway.internal}"
+DB_USER="${MOODLE_DATABASE_USER:-root}"
+DB_PASS="${MOODLE_DATABASE_PASSWORD:-qdvVaoCWoUnPPEaYnvaHlWtATqaBHhGm}"
+DB_NAME="${MOODLE_DATABASE_NAME:-railway}"
+DB_PORT="${MOODLE_DATABASE_PORT_NUMBER:-3306}"
+SITE_URL="${MOODLE_SITE_URL:-https://lexi-moodle-docker-production.up.railway.app}"
 
-    cat << EOF > /bitnami/moodle/config.php
+cat << EOF > /bitnami/moodle/config.php
 <?php
 unset(\$CFG);
 global \$CFG;
@@ -61,13 +60,71 @@ global \$CFG;
 
 require_once(__DIR__ . '/lib/setup.php');
 EOF
-fi
 
 chmod 664 /bitnami/moodle/config.php 2>/dev/null || true
 chown 1001:root /bitnami/moodle/config.php 2>/dev/null || true
 
-echo "==> [Ponytail] Verified Moodle config:"
-grep -E "(reverseproxy|sslproxy|wwwroot|enablewebservices|dbhost)" /bitnami/moodle/config.php 2>/dev/null || true
+# Wait for MySQL to be accessible
+echo "==> [Ponytail] Waiting for MySQL ($DB_HOST:$DB_PORT) to be ready..."
+for i in $(seq 1 30); do
+    if /opt/bitnami/php/bin/php -r "
+        \$c = @mysqli_connect('${DB_HOST}', '${DB_USER}', '${DB_PASS}', '${DB_NAME}', (int)'${DB_PORT}');
+        if (\$c) { mysqli_close(\$c); exit(0); } else { exit(1); }
+    " 2>/dev/null; then
+        echo "==> [Ponytail] MySQL is reachable!"
+        break
+    fi
+    echo "Waiting for MySQL... ($i/30)"
+    sleep 2
+done
+
+# Check if Moodle database has tables installed
+echo "==> [Ponytail] Checking database tables..."
+INSTALL_STATUS=$(/opt/bitnami/php/bin/php -r "
+    \$c = @mysqli_connect('${DB_HOST}', '${DB_USER}', '${DB_PASS}', '${DB_NAME}', (int)'${DB_PORT}');
+    if (!\$c) { echo 'NEEDS_INSTALL'; exit(0); }
+    \$res = mysqli_query(\$c, \"SHOW TABLES LIKE 'mdl_%'\");
+    \$count = \$res ? mysqli_num_rows(\$res) : 0;
+    mysqli_close(\$c);
+    echo (\$count > 10) ? 'INSTALLED' : 'NEEDS_INSTALL';
+" 2>/dev/null || echo "NEEDS_INSTALL")
+
+echo "==> [Ponytail] Moodle database install status: $INSTALL_STATUS"
+
+if [ "$INSTALL_STATUS" = "NEEDS_INSTALL" ]; then
+    echo "==> [Ponytail] Running non-interactive Moodle database installation..."
+    ADMIN_PASS="${MOODLE_PASSWORD:-LexiAdmin2026!}"
+    ADMIN_USER="${MOODLE_USERNAME:-admin}"
+    ADMIN_EMAIL="${MOODLE_EMAIL:-Nekomayakashi@gmail.com}"
+    SITE_NAME="${MOODLE_SITE_NAME:-Gabes English Classes}"
+
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u moodleuser -- /opt/bitnami/php/bin/php /bitnami/moodle/admin/cli/install_database.php \
+            --agree-license \
+            --adminuser="$ADMIN_USER" \
+            --adminpass="$ADMIN_PASS" \
+            --adminemail="$ADMIN_EMAIL" \
+            --fullname="$SITE_NAME" \
+            --shortname="Lexi" || true
+    else
+        /opt/bitnami/php/bin/php /bitnami/moodle/admin/cli/install_database.php \
+            --agree-license \
+            --adminuser="$ADMIN_USER" \
+            --adminpass="$ADMIN_PASS" \
+            --adminemail="$ADMIN_EMAIL" \
+            --fullname="$SITE_NAME" \
+            --shortname="Lexi" || true
+    fi
+fi
+
+# Run Web Services & token bootstrap
+echo "==> [Ponytail] Bootstrapping Web Services & token..."
+/opt/bitnami/php/bin/php /bootstrap_webservices.php || true
+
+# Re-ensure ownership and permissions on /bitnami and /opt/bitnami
+chown -R 1001:root /bitnami /opt/bitnami 2>/dev/null || true
+chmod -R 775 /bitnami /opt/bitnami 2>/dev/null || true
+chmod -R 777 /bitnami/moodledata 2>/dev/null || true
 
 # Ensure Apache SSL certs exist
 mkdir -p /opt/bitnami/apache/conf/bitnami/certs
