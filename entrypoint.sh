@@ -100,10 +100,10 @@ echo "==> [Ponytail] Moodle database install status: $INSTALL_STATUS"
 
 if [ "$INSTALL_STATUS" = "NEEDS_INSTALL" ]; then
     echo "==> [Ponytail] Running non-interactive Moodle database installation..."
-    ADMIN_PASS="${MOODLE_PASSWORD:-LexiAdmin2026!}"
+    ADMIN_PASS="${MOODLE_PASSWORD:-Lexi2026!}"
     ADMIN_USER="${MOODLE_USERNAME:-admin}"
     ADMIN_EMAIL="${MOODLE_EMAIL:-Nekomayakashi@gmail.com}"
-    SITE_NAME="${MOODLE_SITE_NAME:-Gabes English Classes}"
+    SITE_NAME="${MOODLE_SITE_NAME:-LexiQuest}"
 
     if command -v runuser >/dev/null 2>&1; then
         runuser -u moodleuser -- /opt/bitnami/php/bin/php /bitnami/moodle/admin/cli/install_database.php \
@@ -112,7 +112,7 @@ if [ "$INSTALL_STATUS" = "NEEDS_INSTALL" ]; then
             --adminpass="$ADMIN_PASS" \
             --adminemail="$ADMIN_EMAIL" \
             --fullname="$SITE_NAME" \
-            --shortname="Lexi" || true
+            --shortname="LexiQuest" || true
     else
         /opt/bitnami/php/bin/php /bitnami/moodle/admin/cli/install_database.php \
             --agree-license \
@@ -120,7 +120,7 @@ if [ "$INSTALL_STATUS" = "NEEDS_INSTALL" ]; then
             --adminpass="$ADMIN_PASS" \
             --adminemail="$ADMIN_EMAIL" \
             --fullname="$SITE_NAME" \
-            --shortname="Lexi" || true
+            --shortname="LexiQuest" || true
     fi
 fi
 
@@ -132,10 +132,14 @@ echo "==> [Ponytail] Running non-interactive Moodle CLI upgrade for plugins..."
 echo "==> [Ponytail] Bootstrapping Web Services & token..."
 /opt/bitnami/php/bin/php /bootstrap_webservices.php || true
 
-# Re-ensure ownership and permissions on /bitnami and /opt/bitnami
-chown -R 1001:root /bitnami /opt/bitnami 2>/dev/null || true
+# Re-ensure ownership and permissions on /bitnami and /opt/bitnami (including Apache log/run dirs)
+chown -R 1001:root /bitnami /opt/bitnami /opt/bitnami/apache2 2>/dev/null || true
 chmod -R 775 /bitnami /opt/bitnami 2>/dev/null || true
-chmod -R 777 /bitnami/moodledata 2>/dev/null || true
+chmod -R 777 /bitnami/moodledata /bitnami/apache /opt/bitnami/apache/logs /opt/bitnami/apache/var /opt/bitnami/apache/run 2>/dev/null || true
+rm -f /opt/bitnami/apache/logs/error_log /opt/bitnami/apache/logs/access_log /bitnami/apache/logs/error_log /bitnami/apache/logs/access_log 2>/dev/null || true
+
+echo "==> [Ponytail] Verified Moodle config:"
+grep -E "(reverseproxy|sslproxy|wwwroot|enablewebservices|dbhost)" /bitnami/moodle/config.php 2>/dev/null || true
 
 # Ensure Apache SSL certs exist
 mkdir -p /opt/bitnami/apache/conf/bitnami/certs
